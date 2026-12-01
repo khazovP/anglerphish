@@ -2,6 +2,7 @@ package models
 
 import (
 	"errors"
+	"os"
 	"strings"
 	"time"
 
@@ -28,6 +29,15 @@ type Page struct {
 	MFACodeType     string `json:"mfa_code_type" gorm:"column:mfa_code_type;default:'numeric'"`
 	MFAInjectPage   bool   `json:"mfa_inject_page" gorm:"column:mfa_inject_page;default:true"`
 	MFAPageHTML     string `json:"mfa_page_html" gorm:"column:mfa_page_html;type:text"`
+	// Website hosting
+	IsWebsite  bool   `json:"is_website" gorm:"column:is_website;default:false"`
+	Domain     string `json:"domain" gorm:"column:domain"`
+	EntryPoint string `json:"entry_point" gorm:"column:entry_point;default:'index.html'"`
+	// PhishingPath is the only path that records a click and gets template
+	// substitution. Empty falls back to EntryPoint (legacy behavior).
+	PhishingPath string `json:"phishing_path" gorm:"column:phishing_path"`
+	SiteName     string `json:"site_name" gorm:"column:site_name"`
+	FileCount    int    `json:"file_count" gorm:"-"`
 }
 
 // ErrPageNameNotSpecified is thrown if the name of the landing page is blank.
@@ -36,22 +46,22 @@ var ErrPageNameNotSpecified = errors.New("Page Name not specified")
 // ErrRedirectUrlNotSpecified is thrown if the name of the landing page is blank.
 // var ErrRedirectUrlNotSpecified = errors.New("Redirect URL not specified")
 
-// parseHTML parses the page HTML on save to handle the
-// capturing (or lack thereof!) of credentials and passwords
-func (p *Page) parseHTML() error {
-	d, err := goquery.NewDocumentFromReader(strings.NewReader(p.HTML))
+// processPageHTML parses the page HTML on save to handle the
+// capturing (or lack thereof!) of credentials and passwords.
+func processPageHTML(html string, captureCredentials, capturePasswords bool) (string, error) {
+	d, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
-		return err
+		return html, err
 	}
 	forms := d.Find("form")
 	forms.Each(func(i int, f *goquery.Selection) {
 		// We always want the submitted events to be
 		// sent to our server
 		f.SetAttr("action", "")
-		if p.CaptureCredentials {
+		if captureCredentials {
 			// If we don't want to capture passwords,
 			// find all the password fields and remove the "name" attribute.
-			if !p.CapturePasswords {
+			if !capturePasswords {
 				inputs := f.Find("input")
 				inputs.Each(func(j int, input *goquery.Selection) {
 					if t, _ := input.Attr("type"); strings.EqualFold(t, "password") {
@@ -77,8 +87,17 @@ func (p *Page) parseHTML() error {
 			})
 		}
 	})
-	p.HTML, err = d.Html()
-	return err
+	return d.Html()
+}
+
+// parseHTML applies processPageHTML to the page's own HTML.
+func (p *Page) parseHTML() error {
+	html, err := processPageHTML(p.HTML, p.CaptureCredentials, p.CapturePasswords)
+	if err != nil {
+		return err
+	}
+	p.HTML = html
+	return nil
 }
 
 // Validate ensures that a page contains the appropriate details
@@ -93,6 +112,21 @@ func (p *Page) Validate() error {
 	// we automatically capture credentials
 	if p.CapturePasswords && !p.CaptureCredentials {
 		p.CaptureCredentials = true
+	}
+	if p.IsWebsite {
+		p.Domain = NormalizeDomain(p.Domain)
+		if err := validateDomain(p.Domain); err != nil {
+			return err
+		}
+		p.EntryPoint = NormalizeEntryPoint(p.EntryPoint)
+		if err := validateEntryPoint(p.EntryPoint); err != nil {
+			return err
+		}
+		p.PhishingPath = NormalizePhishingPath(p.PhishingPath)
+		if err := validatePhishingPath(p.PhishingPath); err != nil {
+			return err
+		}
+		return nil
 	}
 	if err := ValidateTemplate(p.HTML); err != nil {
 		return err
@@ -141,6 +175,11 @@ func PostPage(p *Page) error {
 		log.Error(err)
 		return err
 	}
+	if p.IsWebsite {
+		if err = domainAvailable(p.Domain, 0); err != nil {
+			return err
+		}
+	}
 	// Insert into the DB
 	err = db.Save(p).Error
 	if err != nil {
@@ -156,6 +195,11 @@ func PutPage(p *Page) error {
 	if err != nil {
 		return err
 	}
+	if p.IsWebsite {
+		if err = domainAvailable(p.Domain, p.Id); err != nil {
+			return err
+		}
+	}
 	err = db.Where("id=?", p.Id).Save(p).Error
 	if err != nil {
 		log.Error(err)
@@ -169,8 +213,12 @@ func DeletePage(id int64, uid int64) error {
 	err := db.Where("user_id=?", uid).Delete(Page{Id: id}).Error
 	if err != nil {
 		log.Error(err)
+		return err
 	}
-	return err
+	if err := os.RemoveAll(PageSiteDir(id)); err != nil {
+		log.Error(err)
+	}
+	return nil
 }
 
 // DeletePages deletes multiple pages in the database.
@@ -198,6 +246,9 @@ func DeletePages(ids []int64, uid int64) error {
 			tx.Rollback()
 			log.Error(err)
 			return err
+		}
+		if err := os.RemoveAll(PageSiteDir(id)); err != nil {
+			log.Error(err)
 		}
 	}
 

@@ -21,6 +21,11 @@ func (as *Server) Pages(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			log.Error(err)
 		}
+		for i := range ps {
+			if ps[i].IsWebsite {
+				ps[i].FileCount = models.CountWebsiteFiles(ps[i])
+			}
+		}
 		JSONResponse(w, ps, http.StatusOK)
 	// DELETE: Bulk delete pages
 	case r.Method == "DELETE":
@@ -60,6 +65,8 @@ func (as *Server) Pages(w http.ResponseWriter, r *http.Request) {
 		}
 		p.ModifiedDate = time.Now().UTC()
 		p.UserId = ctx.Get(r, "user_id").(int64)
+		// site_name is set only by manifest imports and never trusted from clients.
+		p.SiteName = ""
 		err = models.PostPage(&p)
 		if err != nil {
 			JSONResponse(w, models.Response{Success: false, Message: err.Error()}, http.StatusInternalServerError)
@@ -90,6 +97,7 @@ func (as *Server) Page(w http.ResponseWriter, r *http.Request) {
 		}
 		JSONResponse(w, models.Response{Success: true, Message: "Page Deleted Successfully"}, http.StatusOK)
 	case r.Method == "PUT":
+		siteName := p.SiteName
 		p = models.Page{}
 		err = json.NewDecoder(r.Body).Decode(&p)
 		if err != nil {
@@ -101,6 +109,8 @@ func (as *Server) Page(w http.ResponseWriter, r *http.Request) {
 		}
 		p.ModifiedDate = time.Now().UTC()
 		p.UserId = ctx.Get(r, "user_id").(int64)
+		// site_name is set only by manifest imports and never trusted from clients.
+		p.SiteName = siteName
 		err = models.PutPage(&p)
 		if err != nil {
 			JSONResponse(w, models.Response{Success: false, Message: "Error updating page: " + err.Error()}, http.StatusInternalServerError)

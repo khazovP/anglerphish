@@ -9,6 +9,7 @@ _test
 venv
 files
 temp_qr_codes
+data
 __pycache__
 
 # Tracking CSV
@@ -45,3 +46,4 @@ gophish*.db*
 __pycache__
 *.py[cod]
 *$py.class
+WEBSITE_HOSTING_PLAN.md

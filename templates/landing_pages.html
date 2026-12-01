@@ -7,6 +7,9 @@
     <div class="row">
         <button type="button" class="btn btn-primary" onclick="edit(-1)" data-toggle="modal" data-backdrop="static"
             data-target="#modal"><i class="fa fa-plus"></i> New Page</button>
+        <button type="button" class="btn btn-primary" style="margin-left: 10px;" onclick="openWebsiteUpload(-1)"
+            data-toggle="modal" data-backdrop="static" data-target="#websiteModal"><i class="fa fa-upload"></i>
+            Upload Website</button>
         <button type="button" class="btn btn-danger" id="deleteSelectedPages" style="display:none; margin-left: 10px;"
             onclick="deleteSelectedPages()">
             <i class="fa fa-trash-o"></i> Delete Selected (<span id="selectedPageCount">0</span>)</button>
@@ -26,6 +29,8 @@
                 <tr>
                     <th class="no-sort" style="width: 30px;"><input type="checkbox" id="selectAllPages" title="Select All"></th>
                     <th>Name</th>
+                    <th>Type</th>
+                    <th>Domain</th>
                     <th>Last Modified Date</th>
                     <th class="col-md-2 no-sort"></th>
                 </tr>
@@ -168,6 +173,70 @@
             <div class="modal-footer">
                 <button type="button" data-dismiss="modal" class="btn btn-default">Cancel</button>
                 <button type="button" class="btn btn-primary" id="modalSubmit" onclick="importSite()">Import</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Upload Website Modal -->
+<div class="modal fade" id="websiteModal" tabindex="-1" role="dialog" aria-labelledby="websiteModalLabel">
+    <div class="modal-dialog" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close" onclick="dismissWebsite()"><span
+                        aria-hidden="true">&times;</span></button>
+                <h4 class="modal-title" id="websiteModalLabel">Upload Website</h4>
+            </div>
+            <div class="modal-body">
+                <div class="row" id="websiteModal.flashes"></div>
+                <input type="hidden" id="website_page_id" value="" />
+                <label class="control-label" for="website_name">Name:</label>
+                <div class="form-group">
+                    <input type="text" class="form-control" placeholder="Page name" id="website_name" autofocus />
+                </div>
+                <label class="control-label" for="website_domain">Domain:</label>
+                <div class="form-group">
+                    <input type="text" class="form-control" placeholder="login.example.com" id="website_domain" />
+                    <small class="text-muted">Point this domain's DNS at the listener; the reverse proxy must forward the
+                        original <code>Host</code> header.</small>
+                </div>
+                <label class="control-label" for="website_entry">Entry Point:</label>
+                <div class="form-group">
+                    <input type="text" class="form-control" placeholder="index.html" id="website_entry" />
+                    <small class="text-muted">The page served at the site root (<code>/</code>). It stays browsable and is
+                        never personalized.</small>
+                </div>
+                <label class="control-label" for="website_phishing_path">Phishing Path:</label>
+                <div class="form-group">
+                    <input type="text" class="form-control" placeholder="download/123456.html" id="website_phishing_path" />
+                    <small class="text-muted">Point the campaign URL here: only this path records a click and gets
+                        <code>&#123;&#123;.FirstName&#125;&#125;</code>-style variables. Leave empty to use the entry
+                        point.</small>
+                </div>
+                <label class="control-label">Website Files:</label>
+                <div class="form-group">
+                    <input type="file" id="website_zip" accept=".zip" onchange="websiteFilesChanged()" />
+                    <small class="text-muted">...or upload a folder:</small>
+                    <input type="file" id="website_folder" webkitdirectory directory multiple
+                        onchange="websiteFilesChanged()" />
+                    <ul id="website_file_list" style="max-height: 150px; overflow-y: auto; margin-top: 8px;"></ul>
+                </div>
+                <div class="checkbox checkbox-primary">
+                    <input id="website_capture_credentials_checkbox" type="checkbox">
+                    <label for="website_capture_credentials_checkbox">Capture Submitted Data</label>
+                </div>
+                <div class="checkbox checkbox-primary">
+                    <input id="website_capture_passwords_checkbox" type="checkbox">
+                    <label for="website_capture_passwords_checkbox">Capture Passwords</label>
+                </div>
+                <div class="form-group">
+                    <label class="control-label" for="website_redirect_url_input">Redirect to:</label>
+                    <input id="website_redirect_url_input" class="form-control" placeholder="http://example.com" />
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-default" data-dismiss="modal" onclick="dismissWebsite()">Cancel</button>
+                <button type="button" class="btn btn-primary" onclick="submitWebsiteUpload()">Save Website</button>
             </div>
         </div>
     </div>

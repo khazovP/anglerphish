@@ -253,6 +253,9 @@ func main() {
 		return
 	}
 
+	// Import any website landing pages dropped into the sites data directory.
+	models.ImportWebsites()
+
 	// Unlock any maillogs and smslogs that may have been locked for processing
 	// when Gophish was last shutdown.
 	err = models.UnlockAllMailLogs()

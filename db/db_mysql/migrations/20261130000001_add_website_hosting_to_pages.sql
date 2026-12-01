@@ -1,0 +1,9 @@
+-- +goose Up
+ALTER TABLE pages ADD COLUMN is_website BOOLEAN NOT NULL DEFAULT 0;
+ALTER TABLE pages ADD COLUMN domain VARCHAR(255) NOT NULL DEFAULT '';
+ALTER TABLE pages ADD COLUMN entry_point VARCHAR(255) NOT NULL DEFAULT 'index.html';
+
+-- +goose Down
+ALTER TABLE pages DROP COLUMN is_website;
+ALTER TABLE pages DROP COLUMN domain;
+ALTER TABLE pages DROP COLUMN entry_point;

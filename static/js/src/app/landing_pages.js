@@ -485,6 +485,119 @@ function importSite() {
 window.currentMFAPageHTML = "";
 
 /**
+ * Resets the website upload form
+ */
+function resetWebsiteForm() {
+    $("#websiteModal\\.flashes").empty();
+    $("#website_page_id").val("");
+    $("#website_name").val("");
+    $("#website_domain").val("");
+    $("#website_entry").val("index.html");
+    $("#website_phishing_path").val("");
+    $("#website_capture_credentials_checkbox").prop("checked", false);
+    $("#website_capture_passwords_checkbox").prop("checked", false);
+    $("#website_redirect_url_input").val("");
+    $("#website_zip").val("");
+    $("#website_folder").val("");
+    $("#website_file_list").empty();
+}
+
+function dismissWebsite() {
+    resetWebsiteForm();
+    $("#websiteModal").modal("hide");
+}
+window.dismissWebsite = dismissWebsite;
+
+/**
+ * Opens the website upload modal, optionally populated for editing
+ * @param {number} idx - The index of the page to edit, or -1 for a new page
+ */
+function openWebsiteUpload(idx) {
+    resetWebsiteForm();
+    $("#websiteModalLabel").text("Upload Website");
+    if (idx >= 0 && pages[idx]) {
+        var page = pages[idx];
+        $("#websiteModalLabel").text("Edit Website");
+        $("#website_page_id").val(page.id);
+        $("#website_name").val(page.name);
+        $("#website_domain").val(page.domain || "");
+        $("#website_entry").val(page.entry_point || "index.html");
+        $("#website_phishing_path").val(page.phishing_path || "");
+        $("#website_capture_credentials_checkbox").prop("checked", page.capture_credentials);
+        $("#website_capture_passwords_checkbox").prop("checked", page.capture_passwords);
+        $("#website_redirect_url_input").val(page.redirect_url || "");
+    }
+    websiteFilesChanged();
+}
+window.openWebsiteUpload = openWebsiteUpload;
+
+/**
+ * Shows the currently selected archive or folder
+ */
+function websiteFilesChanged() {
+    var ul = $("#website_file_list").empty();
+    var zip = $("#website_zip")[0];
+    if (zip && zip.files.length) {
+        ul.append($("<li>").text("Archive: " + zip.files[0].name));
+        return;
+    }
+    var folder = $("#website_folder")[0];
+    if (folder && folder.files.length) {
+        ul.append($("<li>").text(folder.files.length + " files selected"));
+    }
+}
+window.websiteFilesChanged = websiteFilesChanged;
+
+/**
+ * Uploads a website archive or folder
+ */
+function submitWebsiteUpload() {
+    $("#websiteModal\\.flashes").empty();
+    var fd = new FormData();
+    fd.append("name", $("#website_name").val());
+    fd.append("domain", $("#website_domain").val());
+    fd.append("entry_point", $("#website_entry").val());
+    fd.append("phishing_path", $("#website_phishing_path").val());
+    fd.append("capture_credentials", $("#website_capture_credentials_checkbox").prop("checked"));
+    fd.append("capture_passwords", $("#website_capture_passwords_checkbox").prop("checked"));
+    fd.append("redirect_url", $("#website_redirect_url_input").val());
+    var zip = $("#website_zip")[0];
+    var folder = $("#website_folder")[0];
+    if (zip && zip.files.length) {
+        fd.append("file", zip.files[0]);
+    } else if (folder && folder.files.length) {
+        for (var i = 0; i < folder.files.length; i++) {
+            var f = folder.files[i];
+            fd.append("files[]", f, f.webkitRelativePath || f.name);
+        }
+    } else {
+        $("#websiteModal\\.flashes").append("<div class=\"text-center alert alert-danger\">No files selected</div>");
+        return;
+    }
+    var id = $("#website_page_id").val();
+    var url = id ? "/api/pages/" + id + "/upload" : "/api/pages/upload";
+    $.ajax({
+        url: url,
+        method: "POST",
+        data: fd,
+        processData: false,
+        contentType: false,
+        dataType: "json",
+        beforeSend: function (xhr) {
+            xhr.setRequestHeader("Authorization", "Bearer " + user.api_key);
+        }
+    }).done(function () {
+        successFlash("Website saved successfully!");
+        load();
+        dismissWebsite();
+    }).fail(function (xhr) {
+        var msg = (xhr.responseJSON && xhr.responseJSON.message) || "Upload failed";
+        $("#websiteModal\\.flashes").append("<div class=\"text-center alert alert-danger\">" + escapeHtml(msg) + "</div>");
+    });
+}
+window.submitWebsiteUpload = submitWebsiteUpload;
+
+/**
  * Opens the MFA page editor modal
  */
 function openMFAPageEditor() {
@@ -696,19 +809,30 @@ function load() {
                 pageRows = [];
                 
                 $.each(pages, function(i, page) {
+                    var isWebsite = !!page.is_website;
+                    var typeBadge = isWebsite
+                        ? "<span class='label label-info'>Website</span>"
+                        : "<span class='label label-default'>HTML</span>";
+                    var editBtn = isWebsite
+                        ? "<span data-toggle='modal' data-backdrop='static' data-target='#websiteModal'><button class='btn btn-primary' data-toggle='tooltip' data-placement='left' title='Edit Website' onclick='openWebsiteUpload(" + i + ")'>\
+                    <i class='fa fa-pencil'></i>\
+                    </button></span>"
+                        : "<span data-toggle='modal' data-backdrop='static' data-target='#modal'><button class='btn btn-primary' data-toggle='tooltip' data-placement='left' title='Edit Page' onclick='edit(" + i + ")'>\
+                    <i class='fa fa-pencil'></i>\
+                    </button></span>";
+                    var copyBtn = isWebsite ? "" : "<span data-toggle='modal' data-target='#modal'><button class='btn btn-primary' data-toggle='tooltip' data-placement='left' title='Copy Page' onclick='copy(" + i + ")'>\
+                    <i class='fa fa-copy'></i>\
+                    </button></span>";
+                    var previewBtn = isWebsite ? "" : "<span data-toggle='modal' data-target='#previewPageModal'><button class='btn btn-primary' data-toggle='tooltip' data-placement='left' title='Preview Page' onclick='previewPage(" + i + ")'>\
+                    <i class='fa fa-eye'></i>\
+                    </button></span>";
                     pageRows.push([
                         "<input type='checkbox' class='page-checkbox' data-id='" + page.id + "'>",
                         escapeHtml(page.name),
+                        typeBadge,
+                        escapeHtml(page.domain || ""),
                         moment(page.modified_date).format("MMMM Do YYYY, h:mm:ss a"),
-                        "<div class='pull-right'><span data-toggle='modal' data-backdrop='static' data-target='#modal'><button class='btn btn-primary' data-toggle='tooltip' data-placement='left' title='Edit Page' onclick='edit(" + i + ")'>\
-                    <i class='fa fa-pencil'></i>\
-                    </button></span>\
-		    <span data-toggle='modal' data-target='#modal'><button class='btn btn-primary' data-toggle='tooltip' data-placement='left' title='Copy Page' onclick='copy(" + i + ")'>\
-                    <i class='fa fa-copy'></i>\
-                    </button></span>\
-                    <span data-toggle='modal' data-target='#previewPageModal'><button class='btn btn-primary' data-toggle='tooltip' data-placement='left' title='Preview Page' onclick='previewPage(" + i + ")'>\
-                    <i class='fa fa-eye'></i>\
-                    </button></span>\
+                        "<div class='pull-right'>" + editBtn + copyBtn + previewBtn + "\
                     <button class='btn btn-danger' data-toggle='tooltip' data-placement='left' title='Delete Page' onclick='deletePage(" + i + ")'>\
                     <i class='fa fa-trash-o'></i>\
                     </button></div>"
@@ -792,6 +916,10 @@ $(document).ready(function() {
     
     $("#modal").on("hidden.bs.modal", function(event) {
         dismiss();
+    });
+
+    $("#websiteModal").on("hidden.bs.modal", function(event) {
+        resetWebsiteForm();
     });
     
     $("#capture_credentials_checkbox").change(function() {

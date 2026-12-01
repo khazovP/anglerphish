@@ -232,6 +232,11 @@ func (ps *PhishingServer) RepliedHandler(w http.ResponseWriter, r *http.Request)
 // PhishHandler handles incoming client connections and registers the associated actions performed
 // (such as clicked link, etc.)
 func (ps *PhishingServer) PhishHandler(w http.ResponseWriter, r *http.Request) {
+	// If the request's Host matches a website landing page, serve its files.
+	if wp, ok := lookupWebsite(hostOnly(r.Host)); ok {
+		ps.serveWebsite(w, r, wp)
+		return
+	}
 	r, err := setupContext(r)
 	if err != nil {
 		// Log the error if it wasn't something we can safely ignore
@@ -527,6 +532,11 @@ func setupContext(r *http.Request) (*http.Request, error) {
 	}
 
 	rid := r.URL.Query().Get(urlparam)
+	if rid == "" {
+		// Fall back to the identity cookie set when a visitor reaches a
+		// website landing page. Existing flows never set this cookie.
+		rid = websiteRidFromCookie(r)
+	}
 	if rid == "" {
 		return r, ErrInvalidRequest
 	}

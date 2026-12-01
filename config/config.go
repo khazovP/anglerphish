@@ -56,6 +56,7 @@ type Config struct {
 	Logging        *log.Config `json:"logging"`
 	ReportsConf    Reports     `json:"reports"`
 	OIDC           OIDC        `json:"oidc"`
+	SitesDataDir   string      `json:"sites_data_dir"`
 }
 
 // Version contains the current gophish version
@@ -81,6 +82,10 @@ func LoadConfig(filepath string) (*Config, error) {
 	}
 	// Choosing the migrations directory based on the database used.
 	config.MigrationsPath = config.MigrationsPath + config.DBName
+	// Default the website storage directory.
+	if config.SitesDataDir == "" {
+		config.SitesDataDir = "./data"
+	}
 	// Explicitly set the TestFlag to false to prevent config.json overrides
 	config.TestFlag = false
 	return config, nil
